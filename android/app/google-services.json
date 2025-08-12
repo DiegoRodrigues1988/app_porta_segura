@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "940784547466",
+    "project_id": "appportasegura",
+    "storage_bucket": "appportasegura.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:940784547466:android:194f0b460d14e527895f73",
+        "android_client_info": {
+          "package_name": "com.example.app_porta_segura"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAntdTFxtn7l8DxQ-6_p-hg7NvSAleoDxQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

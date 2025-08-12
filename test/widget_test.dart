@@ -1,30 +1,28 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+name: app_porta_segura
+description: "A new Flutter project."
+publish_to: 'none'
+version: 1.0.0+1
 
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+environment:
+sdk: '>=3.0.0 <4.0.0'
 
-import 'package:app_porta_segura/main.dart';
+dependencies:
+flutter:
+sdk: flutter
 
-void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+cupertino_icons: ^1.0.8
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+# Dependências do Firebase (substituindo o SQLite)
+firebase_core: ^2.27.0
+cloud_firestore: ^4.15.8
+firebase_auth: ^4.17.8
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+dev_dependencies:
+flutter_test:
+sdk: flutter
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
-}
+flutter_lints: ^4.0.0
+
+flutter:
+uses-material-design: true
+

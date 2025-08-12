@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
-
-//-------------------------------------------------
-// DADOS GLOBAIS DA APLICAÇÃO
-// Em um app real, isso seria gerenciado por um banco de dados (Firebase, SQLite).
-// Usar listas globais é uma forma simples de compartilhar dados entre telas.
-//-------------------------------------------------
-final List<Visitante> historicoVisitantes = [];
-final List<Encomenda> encomendasPendentes = [];
-final List<Encomenda> encomendasEntregues = [];
-final List<Ocorrencia> historicoOcorrencias = [];
-
+import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'firebase_options.dart';
 
 // O ponto de entrada principal para a aplicação Flutter.
-void main() {
+void main() async {
+  // Garante que o Flutter esteja pronto antes de inicializar o Firebase.
+  WidgetsFlutterBinding.ensureInitialized();
+  // Inicializa o Firebase com as configurações do seu projeto.
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const AppPortaSegura());
 }
 
@@ -26,14 +24,14 @@ class AppPortaSegura extends StatelessWidget {
       title: 'App Porta Segura',
       theme: ThemeData(
         brightness: Brightness.dark,
-        primaryColor: const Color(0xFF0A2342), // Azul escuro
+        primaryColor: const Color(0xFF0A2342),
         scaffoldBackgroundColor: Colors.black,
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF0A2342), // Azul escuro
-          secondary: Color(0xFFFFD700), // Dourado
+          primary: Color(0xFF0A2342),
+          secondary: Color(0xFFFFD700),
           onPrimary: Colors.white,
           onSecondary: Colors.black,
-          surface: Color(0xFF0A2342), // Cor dos Cards
+          surface: Color(0xFF0A2342),
           error: Colors.redAccent,
         ),
         inputDecorationTheme: InputDecorationTheme(
@@ -43,7 +41,7 @@ class AppPortaSegura extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12.0),
-            borderSide: BorderSide(color: const Color(0xFFFFD700), width: 2.0),
+            borderSide: const BorderSide(color: Color(0xFFFFD700), width: 2.0),
           ),
           labelStyle: TextStyle(color: Colors.grey.shade400),
         ),
@@ -59,7 +57,7 @@ class AppPortaSegura extends StatelessWidget {
 }
 
 //-------------------------------------------------
-// TELA DE LOGIN (Sem alterações)
+// TELA DE LOGIN (Sem alterações por enquanto)
 //-------------------------------------------------
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -166,7 +164,7 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 //-------------------------------------------------
-// TELA PRINCIPAL (HOME) (Sem alterações)
+// TELA PRINCIPAL (HOME)
 //-------------------------------------------------
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -275,38 +273,82 @@ class HomePage extends StatelessWidget {
 }
 
 //-------------------------------------------------
-// MODELOS DE DADOS
+// MODELOS DE DADOS (Adaptados para Firestore)
 //-------------------------------------------------
 class Visitante {
+  final String id;
   final String nome;
   final String documento;
   final String destino;
-  final DateTime dataHoraEntrada;
-  Visitante({required this.nome, required this.documento, required this.destino, required this.dataHoraEntrada});
+  final Timestamp dataHoraEntrada;
+
+  Visitante({required this.id, required this.nome, required this.documento, required this.destino, required this.dataHoraEntrada});
+
+  // Construtor para criar um Visitante a partir de um documento do Firestore
+  factory Visitante.fromFirestore(DocumentSnapshot doc) {
+    Map data = doc.data() as Map<String, dynamic>;
+    return Visitante(
+      id: doc.id,
+      nome: data['nome'] ?? '',
+      documento: data['documento'] ?? '',
+      destino: data['destino'] ?? '',
+      dataHoraEntrada: data['dataHoraEntrada'] ?? Timestamp.now(),
+    );
+  }
 }
 
-// ATUALIZADO: Modelo de Encomenda
 class Encomenda {
+  final String id;
   final String apto;
   final String nomeMorador;
   final String remetente;
   final String? codigoRastreio;
-  final DateTime dataHoraChegada;
+  final Timestamp dataHoraChegada;
+  final String status;
+
   Encomenda({
+    required this.id,
     required this.apto,
     required this.nomeMorador,
     required this.remetente,
     this.codigoRastreio,
     required this.dataHoraChegada,
+    required this.status,
   });
+
+  factory Encomenda.fromFirestore(DocumentSnapshot doc) {
+    Map data = doc.data() as Map<String, dynamic>;
+    return Encomenda(
+      id: doc.id,
+      apto: data['apto'] ?? '',
+      nomeMorador: data['nomeMorador'] ?? '',
+      remetente: data['remetente'] ?? '',
+      codigoRastreio: data['codigoRastreio'],
+      dataHoraChegada: data['dataHoraChegada'] ?? Timestamp.now(),
+      status: data['status'] ?? 'pendente',
+    );
+  }
 }
 
 class Ocorrencia {
+  final String id;
   final String apto;
   final String titulo;
   final String descricao;
-  final DateTime data;
-  Ocorrencia({required this.apto, required this.titulo, required this.descricao, required this.data});
+  final Timestamp data;
+
+  Ocorrencia({required this.id, required this.apto, required this.titulo, required this.descricao, required this.data});
+
+  factory Ocorrencia.fromFirestore(DocumentSnapshot doc) {
+    Map data = doc.data() as Map<String, dynamic>;
+    return Ocorrencia(
+      id: doc.id,
+      apto: data['apto'] ?? '',
+      titulo: data['titulo'] ?? '',
+      descricao: data['descricao'] ?? '',
+      data: data['data'] ?? Timestamp.now(),
+    );
+  }
 }
 
 //-------------------------------------------------
@@ -320,8 +362,8 @@ Future<void> _showDeleteConfirmationDialog({
 }) async {
   return showDialog<void>(
     context: context,
-    barrierDismissible: false, // O usuário deve tocar em um botão
-    builder: (BuildContext context) {
+    barrierDismissible: false,
+    builder: (BuildContext dialogContext) {
       return AlertDialog(
         backgroundColor: const Color(0xFF0A2342),
         title: Text(title, style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
@@ -336,7 +378,7 @@ Future<void> _showDeleteConfirmationDialog({
           TextButton(
             child: const Text('Cancelar'),
             onPressed: () {
-              Navigator.of(context).pop();
+              Navigator.of(dialogContext).pop();
             },
           ),
           TextButton(
@@ -344,7 +386,7 @@ Future<void> _showDeleteConfirmationDialog({
             child: const Text('Excluir'),
             onPressed: () {
               onConfirm();
-              Navigator.of(context).pop();
+              Navigator.of(dialogContext).pop();
             },
           ),
         ],
@@ -355,7 +397,7 @@ Future<void> _showDeleteConfirmationDialog({
 
 
 //-------------------------------------------------
-// TELA DE REGISTRO DE VISITANTES (Sem alterações)
+// TELA DE REGISTRO DE VISITANTES
 //-------------------------------------------------
 class VisitantesPage extends StatefulWidget {
   const VisitantesPage({super.key});
@@ -369,17 +411,20 @@ class _VisitantesPageState extends State<VisitantesPage> {
   final _documentoController = TextEditingController();
   final _destinoController = TextEditingController();
 
-  void _registrarVisitante() {
+  // Referência à coleção 'visitantes' no Firestore
+  final CollectionReference visitantesCollection = FirebaseFirestore.instance.collection('visitantes');
+
+  void _registrarVisitante() async {
     if (_formKey.currentState!.validate()) {
-      final novoVisitante = Visitante(
-        nome: _nomeController.text,
-        documento: _documentoController.text,
-        destino: _destinoController.text,
-        dataHoraEntrada: DateTime.now(),
-      );
-      setState(() {
-        historicoVisitantes.insert(0, novoVisitante);
+      await visitantesCollection.add({
+        'nome': _nomeController.text,
+        'documento': _documentoController.text,
+        'destino': _destinoController.text,
+        'dataHoraEntrada': Timestamp.now(),
       });
+
+      if (!mounted) return;
+
       _nomeController.clear();
       _documentoController.clear();
       _destinoController.clear();
@@ -405,7 +450,7 @@ class _VisitantesPageState extends State<VisitantesPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const HistoricoVisitantesPage()),
-              ).then((_) => setState(() {}));
+              );
             },
           ),
         ],
@@ -433,28 +478,41 @@ class _VisitantesPageState extends State<VisitantesPage> {
               ),
             ),
             const Divider(height: 40, color: Colors.grey),
-            const Text('Últimos 5 Registros', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Últimos Registros', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             Expanded(
-              child: historicoVisitantes.isEmpty
-                  ? const Center(child: Text('Nenhum visitante registrado.'))
-                  : ListView.builder(
-                itemCount: historicoVisitantes.length > 5 ? 5 : historicoVisitantes.length,
-                itemBuilder: (context, index) {
-                  final visitante = historicoVisitantes[index];
-                  String dataFormatada = "${visitante.dataHoraEntrada.day.toString().padLeft(2, '0')}/${visitante.dataHoraEntrada.month.toString().padLeft(2, '0')} ${visitante.dataHoraEntrada.hour.toString().padLeft(2, '0')}:${visitante.dataHoraEntrada.minute.toString().padLeft(2, '0')}";
-                  return Card(
-                    color: Theme.of(context).colorScheme.surface,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    child: ListTile(
-                      leading: const Icon(Icons.person),
-                      title: Text(visitante.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('Destino: ${visitante.destino}'),
-                      trailing: Text(dataFormatada),
-                    ),
-                  );
-                },
-              ),
+                child: StreamBuilder<QuerySnapshot>(
+                  stream: visitantesCollection.orderBy('dataHoraEntrada', descending: true).snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    } else if (snapshot.hasError) {
+                      return Center(child: Text('Erro: ${snapshot.error}'));
+                    } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                      return const Center(child: Text('Nenhum visitante registrado.'));
+                    }
+
+                    final visitantesDocs = snapshot.data!.docs;
+                    return ListView.builder(
+                      itemCount: visitantesDocs.length,
+                      itemBuilder: (context, index) {
+                        final visitante = Visitante.fromFirestore(visitantesDocs[index]);
+                        DateTime data = visitante.dataHoraEntrada.toDate();
+                        String dataFormatada = "${data.day.toString().padLeft(2, '0')}/${data.month.toString().padLeft(2, '0')} ${data.hour.toString().padLeft(2, '0')}:${data.minute.toString().padLeft(2, '0')}";
+                        return Card(
+                          color: Theme.of(context).colorScheme.surface,
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          child: ListTile(
+                            leading: const Icon(Icons.person),
+                            title: Text(visitante.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('Destino: ${visitante.destino}'),
+                            trailing: Text(dataFormatada),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                )
             ),
           ],
         ),
@@ -464,7 +522,7 @@ class _VisitantesPageState extends State<VisitantesPage> {
 }
 
 //-------------------------------------------------
-// TELA DE REGISTRO DE ENCOMENDAS (ATUALIZADA)
+// TELA DE REGISTRO DE ENCOMENDAS
 //-------------------------------------------------
 class EncomendasPage extends StatefulWidget {
   const EncomendasPage({super.key});
@@ -474,28 +532,28 @@ class EncomendasPage extends StatefulWidget {
 
 class _EncomendasPageState extends State<EncomendasPage> {
   final _formKey = GlobalKey<FormState>();
-  // Controladores atualizados
   final _aptoController = TextEditingController();
   final _nomeMoradorController = TextEditingController();
   final _remetenteController = TextEditingController();
   final _codigoRastreioController = TextEditingController();
 
-  void _registrarEncomenda() {
+  final CollectionReference encomendasCollection = FirebaseFirestore.instance.collection('encomendas');
+
+  void _registrarEncomenda() async {
     if (_formKey.currentState!.validate()) {
       final nomeMorador = _nomeMoradorController.text;
       final apto = _aptoController.text;
 
-      final novaEncomenda = Encomenda(
-          apto: apto,
-          nomeMorador: nomeMorador,
-          remetente: _remetenteController.text,
-          codigoRastreio: _codigoRastreioController.text,
-          dataHoraChegada: DateTime.now()
-      );
-
-      setState(() {
-        encomendasPendentes.insert(0, novaEncomenda);
+      await encomendasCollection.add({
+        'apto': apto,
+        'nomeMorador': nomeMorador,
+        'remetente': _remetenteController.text,
+        'codigoRastreio': _codigoRastreioController.text,
+        'dataHoraChegada': Timestamp.now(),
+        'status': 'pendente',
       });
+
+      if (!mounted) return;
 
       _aptoController.clear();
       _nomeMoradorController.clear();
@@ -519,12 +577,10 @@ class _EncomendasPageState extends State<EncomendasPage> {
     }
   }
 
-  void _marcarComoEntregue(int index) {
-    final encomenda = encomendasPendentes[index];
-    setState(() {
-      encomendasPendentes.removeAt(index);
-      encomendasEntregues.insert(0, encomenda);
-    });
+  void _marcarComoEntregue(String docId, String remetente) async {
+    await encomendasCollection.doc(docId).update({'status': 'entregue'});
+
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -532,7 +588,7 @@ class _EncomendasPageState extends State<EncomendasPage> {
           children: [
             Icon(Icons.check_circle, color: Colors.lightBlueAccent[100]),
             const SizedBox(width: 12),
-            Expanded(child: Text('A encomenda de ${encomenda.remetente} foi retirada.')),
+            Expanded(child: Text('A encomenda de $remetente foi retirada.')),
           ],
         ),
         backgroundColor: Colors.blueGrey[800],
@@ -568,7 +624,6 @@ class _EncomendasPageState extends State<EncomendasPage> {
               key: _formKey,
               child: Column(
                 children: [
-                  // Campos atualizados
                   TextFormField(controller: _aptoController, decoration: const InputDecoration(labelText: 'Destino (Apto/Bloco)'), validator: (v) => v!.isEmpty ? 'Campo obrigatório' : null),
                   const SizedBox(height: 12),
                   TextFormField(controller: _nomeMoradorController, decoration: const InputDecoration(labelText: 'Nome do Morador'), validator: (v) => v!.isEmpty ? 'Campo obrigatório' : null),
@@ -589,25 +644,33 @@ class _EncomendasPageState extends State<EncomendasPage> {
             const Text('Encomendas Pendentes de Retirada', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             Expanded(
-              child: encomendasPendentes.isEmpty
-                  ? const Center(child: Text('Nenhuma encomenda pendente.'))
-                  : ListView.builder(
-                itemCount: encomendasPendentes.length,
-                itemBuilder: (context, index) {
-                  final encomenda = encomendasPendentes[index];
-                  return Card(
-                    color: Theme.of(context).colorScheme.surface,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    child: ListTile(
-                      leading: const Icon(Icons.inventory_2),
-                      // Exibição atualizada
-                      title: Text('Apto: ${encomenda.apto} - ${encomenda.nomeMorador}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('De: ${encomenda.remetente} | Cód: ${encomenda.codigoRastreio ?? "N/A"}'),
-                      trailing: TextButton(
-                        onPressed: () => _marcarComoEntregue(index),
-                        child: Text('Entregue', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
-                      ),
-                    ),
+              child: StreamBuilder<QuerySnapshot>(
+                stream: encomendasCollection.where('status', isEqualTo: 'pendente').orderBy('dataHoraChegada', descending: true).snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return const Center(child: Text('Nenhuma encomenda pendente.'));
+                  }
+                  final encomendasDocs = snapshot.data!.docs;
+                  return ListView.builder(
+                    itemCount: encomendasDocs.length,
+                    itemBuilder: (context, index) {
+                      final encomenda = Encomenda.fromFirestore(encomendasDocs[index]);
+                      return Card(
+                        color: Theme.of(context).colorScheme.surface,
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        child: ListTile(
+                          leading: const Icon(Icons.inventory_2),
+                          title: Text('Apto: ${encomenda.apto} - ${encomenda.nomeMorador}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('De: ${encomenda.remetente} | Cód: ${encomenda.codigoRastreio ?? "N/A"}'),
+                          trailing: TextButton(
+                            onPressed: () => _marcarComoEntregue(encomenda.id, encomenda.remetente),
+                            child: Text('Entregue', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -620,7 +683,7 @@ class _EncomendasPageState extends State<EncomendasPage> {
 }
 
 //-------------------------------------------------
-// TELA DE REGISTRO DE OCORRÊNCIAS (Sem alterações)
+// TELA DE REGISTRO DE OCORRÊNCIAS
 //-------------------------------------------------
 class OcorrenciasPage extends StatefulWidget {
   const OcorrenciasPage({super.key});
@@ -634,17 +697,19 @@ class _OcorrenciasPageState extends State<OcorrenciasPage> {
   final _tituloController = TextEditingController();
   final _descricaoController = TextEditingController();
 
-  void _registrarOcorrencia() {
+  final CollectionReference ocorrenciasCollection = FirebaseFirestore.instance.collection('ocorrencias');
+
+  void _registrarOcorrencia() async {
     if (_formKey.currentState!.validate()) {
-      final novaOcorrencia = Ocorrencia(
-        apto: _aptoController.text,
-        titulo: _tituloController.text,
-        descricao: _descricaoController.text,
-        data: DateTime.now(),
-      );
-      setState(() {
-        historicoOcorrencias.insert(0, novaOcorrencia);
+      await ocorrenciasCollection.add({
+        'apto': _aptoController.text,
+        'titulo': _tituloController.text,
+        'descricao': _descricaoController.text,
+        'data': Timestamp.now(),
       });
+
+      if (!mounted) return;
+
       _aptoController.clear();
       _tituloController.clear();
       _descricaoController.clear();
@@ -670,7 +735,7 @@ class _OcorrenciasPageState extends State<OcorrenciasPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const HistoricoOcorrenciasPage()),
-              ).then((_) => setState(() {}));
+              );
             },
           ),
         ],
@@ -698,26 +763,33 @@ class _OcorrenciasPageState extends State<OcorrenciasPage> {
               ),
             ),
             const Divider(height: 40, color: Colors.grey),
-            const Text('Últimas 5 Ocorrências', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Últimas Ocorrências', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             Expanded(
-              child: historicoOcorrencias.isEmpty
-                  ? const Center(child: Text('Nenhuma ocorrência registrada.'))
-                  : ListView.builder(
-                itemCount: historicoOcorrencias.length > 5 ? 5 : historicoOcorrencias.length,
-                itemBuilder: (context, index) {
-                  final ocorrencia = historicoOcorrencias[index];
-                  return Card(
-                    color: Theme.of(context).colorScheme.surface,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    child: ListTile(
-                      leading: const Icon(Icons.report_problem),
-                      title: Text(ocorrencia.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('Apto: ${ocorrencia.apto}'),
-                    ),
-                  );
-                },
-              ),
+                child: StreamBuilder<QuerySnapshot>(
+                  stream: ocorrenciasCollection.orderBy('data', descending: true).snapshots(),
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                      return const Center(child: Text('Nenhuma ocorrência registrada.'));
+                    }
+                    final ocorrenciasDocs = snapshot.data!.docs;
+                    return ListView.builder(
+                      itemCount: ocorrenciasDocs.length,
+                      itemBuilder: (context, index) {
+                        final ocorrencia = Ocorrencia.fromFirestore(ocorrenciasDocs[index]);
+                        return Card(
+                          color: Theme.of(context).colorScheme.surface,
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          child: ListTile(
+                            leading: const Icon(Icons.report_problem),
+                            title: Text(ocorrencia.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('Apto: ${ocorrencia.apto}'),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                )
             ),
           ],
         ),
@@ -730,24 +802,16 @@ class _OcorrenciasPageState extends State<OcorrenciasPage> {
 // TELAS DE HISTÓRICO
 //-------------------------------------------------
 
-// TELA DE HISTÓRICO DE VISITANTES (Sem alterações)
-class HistoricoVisitantesPage extends StatefulWidget {
+class HistoricoVisitantesPage extends StatelessWidget {
   const HistoricoVisitantesPage({super.key});
 
-  @override
-  State<HistoricoVisitantesPage> createState() => _HistoricoVisitantesPageState();
-}
-
-class _HistoricoVisitantesPageState extends State<HistoricoVisitantesPage> {
-  void _excluirVisitante(int index) {
+  void _excluirVisitante(BuildContext context, String docId, String nome) {
     _showDeleteConfirmationDialog(
       context: context,
       title: 'Excluir Visitante',
-      content: 'Tem certeza que deseja excluir o registro de "${historicoVisitantes[index].nome}"?',
-      onConfirm: () {
-        setState(() {
-          historicoVisitantes.removeAt(index);
-        });
+      content: 'Tem certeza que deseja excluir o registro de "$nome"?',
+      onConfirm: () async {
+        await FirebaseFirestore.instance.collection('visitantes').doc(docId).delete();
       },
     );
   }
@@ -755,61 +819,63 @@ class _HistoricoVisitantesPageState extends State<HistoricoVisitantesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Histórico de Visitantes', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
-        backgroundColor: Colors.black,
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.secondary),
-      ),
-      body: historicoVisitantes.isEmpty
-          ? const Center(child: Text('O histórico de visitantes está vazio.'))
-          : ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: historicoVisitantes.length,
-        itemBuilder: (context, index) {
-          final visitante = historicoVisitantes[index];
-          String dataFormatada = "${visitante.dataHoraEntrada.day.toString().padLeft(2, '0')}/${visitante.dataHoraEntrada.month.toString().padLeft(2, '0')} ${visitante.dataHoraEntrada.hour.toString().padLeft(2, '0')}:${visitante.dataHoraEntrada.minute.toString().padLeft(2, '0')}";
-          return Card(
-            color: Theme.of(context).colorScheme.surface,
-            child: ListTile(
-              leading: const Icon(Icons.person),
-              title: Text(visitante.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('Destino: ${visitante.destino} - Doc: ${visitante.documento}'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(dataFormatada),
-                  IconButton(
-                    icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
-                    onPressed: () => _excluirVisitante(index),
+        appBar: AppBar(
+          title: Text('Histórico de Visitantes', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
+          backgroundColor: Colors.black,
+          iconTheme: IconThemeData(color: Theme.of(context).colorScheme.secondary),
+        ),
+        body: StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance.collection('visitantes').orderBy('dataHoraEntrada', descending: true).snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+              return const Center(child: Text('O histórico de visitantes está vazio.'));
+            }
+            final visitantesDocs = snapshot.data!.docs;
+            return ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: visitantesDocs.length,
+              itemBuilder: (context, index) {
+                final visitante = Visitante.fromFirestore(visitantesDocs[index]);
+                DateTime data = visitante.dataHoraEntrada.toDate();
+                String dataFormatada = "${data.day.toString().padLeft(2, '0')}/${data.month.toString().padLeft(2, '0')} ${data.hour.toString().padLeft(2, '0')}:${data.minute.toString().padLeft(2, '0')}";
+                return Card(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: ListTile(
+                    leading: const Icon(Icons.person),
+                    title: Text(visitante.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('Destino: ${visitante.destino} - Doc: ${visitante.documento}'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(dataFormatada),
+                        IconButton(
+                          icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                          onPressed: () => _excluirVisitante(context, visitante.id, visitante.nome),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                );
+              },
+            );
+          },
+        )
     );
   }
 }
 
-// TELA DE HISTÓRICO DE ENCOMENDAS ENTREGUES (ATUALIZADA)
-class HistoricoEncomendasPage extends StatefulWidget {
+class HistoricoEncomendasPage extends StatelessWidget {
   const HistoricoEncomendasPage({super.key});
 
-  @override
-  State<HistoricoEncomendasPage> createState() => _HistoricoEncomendasPageState();
-}
-
-class _HistoricoEncomendasPageState extends State<HistoricoEncomendasPage> {
-  void _excluirEncomenda(int index) {
+  void _excluirEncomenda(BuildContext context, String docId, String nomeMorador) {
     _showDeleteConfirmationDialog(
       context: context,
       title: 'Excluir Encomenda',
-      content: 'Tem certeza que deseja excluir o registro da encomenda de ${encomendasEntregues[index].remetente} para ${encomendasEntregues[index].nomeMorador}?',
-      onConfirm: () {
-        setState(() {
-          encomendasEntregues.removeAt(index);
-        });
+      content: 'Tem certeza que deseja excluir o registro da encomenda para $nomeMorador?',
+      onConfirm: () async {
+        await FirebaseFirestore.instance.collection('encomendas').doc(docId).delete();
       },
     );
   }
@@ -822,24 +888,33 @@ class _HistoricoEncomendasPageState extends State<HistoricoEncomendasPage> {
         backgroundColor: Colors.black,
         iconTheme: IconThemeData(color: Theme.of(context).colorScheme.secondary),
       ),
-      body: encomendasEntregues.isEmpty
-          ? const Center(child: Text('Nenhuma encomenda foi marcada como entregue.'))
-          : ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: encomendasEntregues.length,
-        itemBuilder: (context, index) {
-          final encomenda = encomendasEntregues[index];
-          return Card(
-            color: Theme.of(context).colorScheme.surface,
-            child: ListTile(
-              leading: const Icon(Icons.archive),
-              title: Text('Apto: ${encomenda.apto} - ${encomenda.nomeMorador}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('De: ${encomenda.remetente} | Cód: ${encomenda.codigoRastreio ?? "N/A"}'),
-              trailing: IconButton(
-                icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
-                onPressed: () => _excluirEncomenda(index),
-              ),
-            ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance.collection('encomendas').where('status', isEqualTo: 'entregue').orderBy('dataHoraChegada', descending: true).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text('Nenhuma encomenda foi marcada como entregue.'));
+          }
+          final encomendasDocs = snapshot.data!.docs;
+          return ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemCount: encomendasDocs.length,
+            itemBuilder: (context, index) {
+              final encomenda = Encomenda.fromFirestore(encomendasDocs[index]);
+              return Card(
+                color: Theme.of(context).colorScheme.surface,
+                child: ListTile(
+                  leading: const Icon(Icons.archive),
+                  title: Text('Apto: ${encomenda.apto} - ${encomenda.nomeMorador}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('De: ${encomenda.remetente} | Cód: ${encomenda.codigoRastreio ?? "N/A"}'),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                    onPressed: () => _excluirEncomenda(context, encomenda.id, encomenda.nomeMorador),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),
@@ -847,24 +922,16 @@ class _HistoricoEncomendasPageState extends State<HistoricoEncomendasPage> {
   }
 }
 
-// TELA DE HISTÓRICO DE OCORRÊNCIAS (Sem alterações)
-class HistoricoOcorrenciasPage extends StatefulWidget {
+class HistoricoOcorrenciasPage extends StatelessWidget {
   const HistoricoOcorrenciasPage({super.key});
 
-  @override
-  State<HistoricoOcorrenciasPage> createState() => _HistoricoOcorrenciasPageState();
-}
-
-class _HistoricoOcorrenciasPageState extends State<HistoricoOcorrenciasPage> {
-  void _excluirOcorrencia(int index) {
+  void _excluirOcorrencia(BuildContext context, String docId, String titulo) {
     _showDeleteConfirmationDialog(
       context: context,
       title: 'Excluir Ocorrência',
-      content: 'Tem certeza que deseja excluir a ocorrência "${historicoOcorrencias[index].titulo}"?',
-      onConfirm: () {
-        setState(() {
-          historicoOcorrencias.removeAt(index);
-        });
+      content: 'Tem certeza que deseja excluir a ocorrência "$titulo"?',
+      onConfirm: () async {
+        await FirebaseFirestore.instance.collection('ocorrencias').doc(docId).delete();
       },
     );
   }
@@ -877,25 +944,34 @@ class _HistoricoOcorrenciasPageState extends State<HistoricoOcorrenciasPage> {
         backgroundColor: Colors.black,
         iconTheme: IconThemeData(color: Theme.of(context).colorScheme.secondary),
       ),
-      body: historicoOcorrencias.isEmpty
-          ? const Center(child: Text('O histórico de ocorrências está vazio.'))
-          : ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: historicoOcorrencias.length,
-        itemBuilder: (context, index) {
-          final ocorrencia = historicoOcorrencias[index];
-          return Card(
-            color: Theme.of(context).colorScheme.surface,
-            child: ListTile(
-              isThreeLine: true,
-              leading: const Icon(Icons.report_problem),
-              title: Text(ocorrencia.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('Apto: ${ocorrencia.apto}\n${ocorrencia.descricao}'),
-              trailing: IconButton(
-                icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
-                onPressed: () => _excluirOcorrencia(index),
-              ),
-            ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance.collection('ocorrencias').orderBy('data', descending: true).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          } else if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text('O histórico de ocorrências está vazio.'));
+          }
+          final ocorrenciasDocs = snapshot.data!.docs;
+          return ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemCount: ocorrenciasDocs.length,
+            itemBuilder: (context, index) {
+              final ocorrencia = Ocorrencia.fromFirestore(ocorrenciasDocs[index]);
+              return Card(
+                color: Theme.of(context).colorScheme.surface,
+                child: ListTile(
+                  isThreeLine: true,
+                  leading: const Icon(Icons.report_problem),
+                  title: Text(ocorrencia.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('Apto: ${ocorrencia.apto}\n${ocorrencia.descricao}'),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+                    onPressed: () => _excluirOcorrencia(context, ocorrencia.id, ocorrencia.titulo),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),
