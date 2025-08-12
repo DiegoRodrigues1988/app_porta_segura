@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart'; // Import do Firebase Auth
 import 'firebase_options.dart';
 
 // O ponto de entrada principal para a aplicação Flutter.
 void main() async {
-  // Garante que o Flutter esteja pronto antes de inicializar o Firebase.
   WidgetsFlutterBinding.ensureInitialized();
-  // Inicializa o Firebase com as configurações do seu projeto.
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
@@ -51,42 +50,104 @@ class AppPortaSegura extends StatelessWidget {
         visualDensity: VisualDensity.adaptivePlatformDensity,
       ),
       debugShowCheckedModeBanner: false,
-      home: const LoginPage(),
+      home: const AuthGate(),
     );
   }
 }
 
 //-------------------------------------------------
-// TELA DE LOGIN (Sem alterações por enquanto)
+// AUTH GATE - Decide qual tela mostrar
+//-------------------------------------------------
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const LoginRegisterPage();
+        }
+        return const HomePage();
+      },
+    );
+  }
+}
+
+
+//-------------------------------------------------
+// TELA DE LOGIN E REGISTRO
+//-------------------------------------------------
+class LoginRegisterPage extends StatefulWidget {
+  const LoginRegisterPage({super.key});
+
+  @override
+  State<LoginRegisterPage> createState() => _LoginRegisterPageState();
+}
+
+class _LoginRegisterPageState extends State<LoginRegisterPage> {
+  bool _showLoginPage = true;
+
+  void togglePages() {
+    setState(() {
+      _showLoginPage = !_showLoginPage;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_showLoginPage) {
+      return LoginPage(onTap: togglePages);
+    } else {
+      return RegisterPage(onTap: togglePages);
+    }
+  }
+}
+
+
+//-------------------------------------------------
+// TELA DE LOGIN (Atualizada com Firebase Auth)
 //-------------------------------------------------
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final Function()? onTap;
+  const LoginPage({super.key, required this.onTap});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  // NOVO: Variável de estado para controlar a visibilidade da senha
+  bool _isPasswordObscured = true;
 
-  void _performLogin() {
-    if (_formKey.currentState!.validate()) {
-      if (_usernameController.text == 'admin' && _passwordController.text == '1234') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Usuário ou senha inválidos.'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+  void _signIn() async {
+    showDialog(
+      context: context,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text.trim(),
+      );
+      if (mounted) Navigator.pop(context);
+    } on FirebaseAuthException catch (e) {
+      if (mounted) Navigator.pop(context);
+      _showErrorMessage(e.message ?? "Ocorreu um erro");
     }
+  }
+
+  void _showErrorMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
+    );
   }
 
   @override
@@ -96,65 +157,68 @@ class _LoginPageState extends State<LoginPage> {
         child: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(Icons.security, size: 80, color: Theme.of(context).colorScheme.secondary),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Porta Segura',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.secondary,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.security, size: 80, color: Theme.of(context).colorScheme.secondary),
+                const SizedBox(height: 20),
+                Text(
+                  'Bem-vindo de volta!',
+                  style: TextStyle(fontSize: 24, color: Colors.grey[300]),
+                ),
+                const SizedBox(height: 40),
+                TextFormField(
+                  controller: _emailController,
+                  decoration: const InputDecoration(labelText: 'E-mail'),
+                ),
+                const SizedBox(height: 20),
+                // ATUALIZADO: Campo de senha com ícone para visualização
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _isPasswordObscured,
+                  decoration: InputDecoration(
+                    labelText: 'Senha',
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _isPasswordObscured ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isPasswordObscured = !_isPasswordObscured;
+                        });
+                      },
                     ),
                   ),
-                  const SizedBox(height: 40),
-                  TextFormField(
-                    controller: _usernameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Usuário',
-                      prefixIcon: Icon(Icons.person),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Por favor, digite o nome de usuário';
-                      }
-                      return null;
-                    },
+                ),
+                const SizedBox(height: 30),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    backgroundColor: Theme.of(context).colorScheme.secondary,
+                    foregroundColor: Theme.of(context).colorScheme.onSecondary,
                   ),
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Senha',
-                      prefixIcon: Icon(Icons.lock),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Por favor, digite a senha';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 30),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 50),
-                      backgroundColor: Theme.of(context).colorScheme.secondary,
-                      foregroundColor: Theme.of(context).colorScheme.onSecondary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.0),
+                  onPressed: _signIn,
+                  child: const Text('Entrar', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text("Não tem uma conta?"),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: widget.onTap,
+                      child: Text(
+                        "Registre-se agora",
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.secondary,
+                        ),
                       ),
                     ),
-                    onPressed: _performLogin,
-                    child: const Text('Entrar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              ],
             ),
           ),
         ),
@@ -164,51 +228,161 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 //-------------------------------------------------
-// TELA PRINCIPAL (HOME)
+// NOVA TELA DE REGISTRO
 //-------------------------------------------------
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+class RegisterPage extends StatefulWidget {
+  final Function()? onTap;
+  const RegisterPage({super.key, required this.onTap});
 
-  Widget _buildMenuCard({
-    required BuildContext context,
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    final Color goldColor = Theme.of(context).colorScheme.secondary;
-    final Color darkBlueColor = Theme.of(context).colorScheme.primary;
+  @override
+  State<RegisterPage> createState() => _RegisterPageState();
+}
 
-    return Card(
-      elevation: 8.0,
-      color: darkBlueColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16.0),
-        side: BorderSide(color: goldColor, width: 1),
+class _RegisterPageState extends State<RegisterPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  // NOVO: Variáveis de estado para controlar a visibilidade das senhas
+  bool _isPasswordObscured = true;
+  bool _isConfirmPasswordObscured = true;
+
+  void _signUp() async {
+    if (_passwordController.text != _confirmPasswordController.text) {
+      _showErrorMessage("As senhas não coincidem!");
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text.trim(),
+      );
+      if (mounted) Navigator.pop(context);
+    } on FirebaseAuthException catch (e) {
+      if (mounted) Navigator.pop(context);
+      _showErrorMessage(e.message ?? "Ocorreu um erro");
+    }
+  }
+
+  void _showErrorMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
       ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16.0),
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 60, color: goldColor),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: goldColor,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.person_add, size: 80, color: Theme.of(context).colorScheme.secondary),
+                const SizedBox(height: 20),
+                Text(
+                  'Crie sua conta',
+                  style: TextStyle(fontSize: 24, color: Colors.grey[300]),
                 ),
-              ),
-            ],
+                const SizedBox(height: 40),
+                TextFormField(
+                  controller: _emailController,
+                  decoration: const InputDecoration(labelText: 'E-mail'),
+                ),
+                const SizedBox(height: 20),
+                // ATUALIZADO: Campo de senha com ícone para visualização
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _isPasswordObscured,
+                  decoration: InputDecoration(
+                    labelText: 'Senha',
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _isPasswordObscured ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isPasswordObscured = !_isPasswordObscured;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // ATUALIZADO: Campo de confirmar senha com ícone para visualização
+                TextFormField(
+                  controller: _confirmPasswordController,
+                  obscureText: _isConfirmPasswordObscured,
+                  decoration: InputDecoration(
+                    labelText: 'Confirmar Senha',
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _isConfirmPasswordObscured ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isConfirmPasswordObscured = !_isConfirmPasswordObscured;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 30),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    backgroundColor: Theme.of(context).colorScheme.secondary,
+                    foregroundColor: Theme.of(context).colorScheme.onSecondary,
+                  ),
+                  onPressed: _signUp,
+                  child: const Text('Registrar', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text("Já tem uma conta?"),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: widget.onTap,
+                      child: Text(
+                        "Faça o login",
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+
+//-------------------------------------------------
+// TELA PRINCIPAL (HOME) - Atualizada com botão de Sair
+//-------------------------------------------------
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  void _signOut() {
+    FirebaseAuth.instance.signOut();
   }
 
   @override
@@ -225,6 +399,13 @@ class HomePage extends StatelessWidget {
           ),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout),
+            tooltip: "Sair",
+          )
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -270,7 +451,52 @@ class HomePage extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildMenuCard({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    final Color goldColor = Theme.of(context).colorScheme.secondary;
+    final Color darkBlueColor = Theme.of(context).colorScheme.primary;
+
+    return Card(
+      elevation: 8.0,
+      color: darkBlueColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16.0),
+        side: BorderSide(color: goldColor, width: 1),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16.0),
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 60, color: goldColor),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: goldColor,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+// O restante do código (Modelos, Telas de Registro e Histórico) continua o mesmo...
+// ... (código das outras telas)
 
 //-------------------------------------------------
 // MODELOS DE DADOS (Adaptados para Firestore)
@@ -284,7 +510,6 @@ class Visitante {
 
   Visitante({required this.id, required this.nome, required this.documento, required this.destino, required this.dataHoraEntrada});
 
-  // Construtor para criar um Visitante a partir de um documento do Firestore
   factory Visitante.fromFirestore(DocumentSnapshot doc) {
     Map data = doc.data() as Map<String, dynamic>;
     return Visitante(
@@ -411,7 +636,6 @@ class _VisitantesPageState extends State<VisitantesPage> {
   final _documentoController = TextEditingController();
   final _destinoController = TextEditingController();
 
-  // Referência à coleção 'visitantes' no Firestore
   final CollectionReference visitantesCollection = FirebaseFirestore.instance.collection('visitantes');
 
   void _registrarVisitante() async {
