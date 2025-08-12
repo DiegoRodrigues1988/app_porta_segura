@@ -1,28 +1,21 @@
-name: app_porta_segura
-description: "A new Flutter project."
-publish_to: 'none'
-version: 1.0.0+1
+// This is a basic Flutter widget test.
+//
+// To perform an interaction with a widget in your test, use the WidgetTester
+// utility in the flutter_test package. For example, you can send tap and scroll
+// gestures. You can also use WidgetTester to find child widgets in the widget
+// tree, read text, and verify that the values of widget properties are correct.
 
-environment:
-sdk: '>=3.0.0 <4.0.0'
+import 'package:flutter_test/flutter_test.dart';
+import 'package:app_porta_segura/main.dart';
 
-dependencies:
-flutter:
-sdk: flutter
+void main() {
+  testWidgets('Smoke test for AppPortaSegura', (WidgetTester tester) async {
+    // Build our app and trigger a frame.
+    // Note: This is a basic test and will not work fully without mocking Firebase.
+    // The main purpose is to remove the compile error.
+    await tester.pumpWidget(const AppPortaSegura());
 
-cupertino_icons: ^1.0.8
-
-# Dependências do Firebase (substituindo o SQLite)
-firebase_core: ^2.27.0
-cloud_firestore: ^4.15.8
-firebase_auth: ^4.17.8
-
-dev_dependencies:
-flutter_test:
-sdk: flutter
-
-flutter_lints: ^4.0.0
-
-flutter:
-uses-material-design: true
-
+    // Verifies that the login screen shows the app name.
+    expect(find.text('Porta Segura'), findsOneWidget);
+  });
+}
